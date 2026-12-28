@@ -4,7 +4,7 @@ import {
   createDocumentFromUploadService,
   listDocumentsForUserService,
   getDocumentMetaService,
-  getDocumentFilePathService,
+  getDocumentFileBufferService,
   deleteDocumentService,
 } from "../service/rag.service.js";
 
@@ -56,16 +56,16 @@ export const getDocumentMetaController = async (req, res) => {
 };
 
 // GET /api/rag/documents/:documentId/file
-export const getDocumentFileController = async (req, res, next) => {
-  const filePath = await getDocumentFilePathService({
+export const getDocumentFileController = async (req, res) => {
+  const fileBuffer = await getDocumentFileBufferService({
     documentId: Number(req.params.documentId),
     userId: req.user.id,
   });
 
-  res.type("application/pdf");
-  res.sendFile(filePath, (error) => {
-    if (error && !res.headersSent) next(error);
-  });
+  res
+    .type("application/pdf")
+    .set("X-Content-Type-Options", "nosniff")
+    .send(fileBuffer);
 };
 
 // DELETE /api/rag/documents/:documentId

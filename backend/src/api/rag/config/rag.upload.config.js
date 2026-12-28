@@ -1,6 +1,4 @@
-import fs from "fs";
 import path from "path";
-import crypto from "crypto";
 import { fileURLToPath } from "url";
 import multer from "multer";
 import { BadRequestError } from "../../../utils/errors/index.js";
@@ -11,20 +9,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const UPLOADS_ROOT = path.resolve(__dirname, "../../../../uploads");
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
-
-const storage = multer.diskStorage({
-  // ለእያንዳንዱ ተጠቃሚ የራሱ አቃፊ፦ uploads/<userId>/
-  destination(req, file, cb) {
-    const userDir = path.join(UPLOADS_ROOT, String(req.user.id));
-    fs.mkdirSync(userDir, { recursive: true });
-    cb(null, userDir);
-  },
-  // ስም በዘፈቀደ ይሰጣል (ተመሳሳይ ስም ያላቸው ፋይሎች እንዳይደራረቡ)
-  filename(req, file, cb) {
-    const unique = crypto.randomBytes(6).toString("hex");
-    cb(null, `${Date.now()}-${unique}.pdf`);
-  },
-});
 
 function fileFilter(req, file, cb) {
   const isPdf =
@@ -38,7 +22,7 @@ function fileFilter(req, file, cb) {
 }
 
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   fileFilter,
   limits: { fileSize: MAX_FILE_SIZE, files: 1 },
 });

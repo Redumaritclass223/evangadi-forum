@@ -4,6 +4,9 @@
   "description": "",
   "main": "index.js",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "nodemon index.js",
     "start": "node index.js"
@@ -13,6 +16,7 @@
   "license": "ISC",
   "dependencies": {
     "@google/genai": "^3.9.0",
+    "@vercel/blob": "^3.0.1",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",

@@ -1,17 +1,18 @@
-import fs from "fs/promises";
-import path from "path";
 import { PDFParse } from "pdf-parse";
 import { safeExecute } from "../../../../db/config.js";
 import { NotFoundError } from "../../../utils/errors/index.js";
 import { embedTexts } from "../../../services/gemini.service.js";
 import { chunkPages } from "../../../services/textChunker.js";
-import { UPLOADS_ROOT } from "../config/rag.upload.config.js";
+import {
+  deleteStoredPdf,
+  readStoredPdf,
+  storeUploadedPdf,
+} from "./rag.storage.service.js";
 
 const MAX_CHUNKS = 400;
 
 // ከ PDF ፋይል ገጽ በገጽ ጽሑፍ ያወጣል
-async function extractPages(filePath) {
-  const buffer = await fs.readFile(filePath);
+async function extractPages(buffer) {
   const parser = new PDFParse({ data: buffer });
 
   try {
@@ -46,19 +47,27 @@ export const assertOwnedDocument = async (documentId, userId) => {
 
 // ተጭኖ የመጣውን PDF ያስቀምጣል፣ ያነባል፣ ወደ chunks ከፍሎ embed ያደርጋል
 export const createDocumentFromUploadService = async ({ userId, file }) => {
-  // storage_path፦ ከ uploads/ አንጻር ("3/1234-abc.pdf")
-  const storagePath = `${userId}/${file.filename}`;
-
-  const insertResult = await safeExecute(
-    `INSERT INTO documents (user_id, title, mime_type, storage_path, byte_size, status)
-     VALUES (?, ?, ?, ?, ?, 'processing')`,
-    [userId, file.originalname, file.mimetype, storagePath, file.size],
-  );
+  const storagePath = await storeUploadedPdf({ userId, file });
+  let insertResult;
+  try {
+    insertResult = await safeExecute(
+      `INSERT INTO documents (user_id, title, mime_type, storage_path, byte_size, status)
+       VALUES (?, ?, ?, ?, ?, 'processing')`,
+      [userId, file.originalname, file.mimetype, storagePath, file.size],
+    );
+  } catch (error) {
+    try {
+      await deleteStoredPdf(storagePath);
+    } catch (cleanupError) {
+      console.error("Could not clean up an unregistered PDF upload:", cleanupError);
+    }
+    throw error;
+  }
   const documentId = insertResult.insertId;
 
   try {
     // 1. ጽሑፍ ማውጣት
-    const pages = await extractPages(file.path);
+    const pages = await extractPages(file.buffer);
 
     // 2. ወደ chunks መክፈል
     const chunks = chunkPages(pages);
@@ -135,23 +144,9 @@ export const getDocumentMetaService = async ({ documentId, userId }) => {
 };
 
 // የ PDF ፋይሉ በዲስክ ላይ ያለበት ሙሉ መንገድ
-export const getDocumentFilePathService = async ({ documentId, userId }) => {
+export const getDocumentFileBufferService = async ({ documentId, userId }) => {
   const document = await assertOwnedDocument(documentId, userId);
-
-  const absolutePath = path.resolve(UPLOADS_ROOT, document.storage_path);
-
-  // ደህንነት፦ ፋይሉ ከ uploads አቃፊ ውጭ መሆን የለበትም
-  if (!absolutePath.startsWith(UPLOADS_ROOT + path.sep)) {
-    throw new NotFoundError("Document file not found");
-  }
-
-  try {
-    await fs.access(absolutePath);
-  } catch {
-    throw new NotFoundError("Document file not found on disk");
-  }
-
-  return absolutePath;
+  return readStoredPdf(document.storage_path);
 };
 
 // ሰነዱን መሰረዝ (ዳታቤዝ + ፋይል)
@@ -165,11 +160,9 @@ export const deleteDocumentService = async ({ documentId, userId }) => {
 
   // ዲስክ፦ ፋይሉ አስቀድሞ ከጠፋ ችግር የለውም
   try {
-    await fs.unlink(path.resolve(UPLOADS_ROOT, document.storage_path));
+    await deleteStoredPdf(document.storage_path);
   } catch (error) {
-    if (error.code !== "ENOENT") {
-      console.error(`Could not delete file for document ${documentId}:`, error);
-    }
+    console.error(`Could not delete file for document ${documentId}:`, error);
   }
 
   return { id: documentId };
