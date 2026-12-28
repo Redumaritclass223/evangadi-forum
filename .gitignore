@@ -1,0 +1,38 @@
+# Environment files and local secrets
+**/.env
+**/.env.*
+!**/.env.example
+
+# Local credentials and key material
+**/secrets/
+**/credentials.json
+**/*-credentials.json
+**/passwords.*
+**/api-keys.*
+**/apikeys.*
+**/secrets.json
+**/*.secret
+**/*.token
+**/.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Dependencies and generated output
+**/node_modules/
+**/dist/
+**/dist-ssr/
+
+# Private uploads and local data
+**/uploads/
+**/private-uploads/
+*.sqlite
+*.sqlite3
+*.db
+*.sql.gz
+*.dump
+*.bak
+*.backup
+
+.DS_Store
